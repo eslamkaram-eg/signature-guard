@@ -1,0 +1,151 @@
+{
+  "name": "Webhook signature guard",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "signed-webhook",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "b1a1-1",
+      "name": "Signed webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "signed-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verify HMAC-SHA256 signature, timestamp window and replay before any write.\nconst crypto = require('crypto');\nconst SECRET = 'CHANGE_ME';            // set the provider's signing secret\nconst WINDOW_SECONDS = 300;\nconst headers = $json.headers || {};\nconst raw = typeof $json.body === 'string' ? $json.body : JSON.stringify($json.body || {});\nconst signature = headers['x-signature'] || headers['X-Signature'];\nconst timestamp = headers['x-timestamp'] || headers['X-Timestamp'];\nconst store = $getWorkflowStaticData('global');\nconst seen = store.seenEventIds || {};\nconst now = Math.floor(Date.now() / 1000);\n\nfunction reject(reason) {\n  return [{ json: { ok: false, reason } }];\n}\nif (!signature || !timestamp) return reject('missing_signature');\nconst ts = Number(timestamp);\nif (!Number.isFinite(ts)) return reject('bad_timestamp');\nif (Math.abs(now - ts) > WINDOW_SECONDS) return reject('stale_timestamp');\nconst expected = crypto.createHmac('sha256', SECRET).update(timestamp + '.' + raw).digest('hex');\nconst a = Buffer.from(expected); const b = Buffer.from(String(signature));\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return reject('bad_signature');\nlet payload = {};\ntry { payload = typeof $json.body === 'object' ? $json.body : JSON.parse(raw); } catch (e) {}\nconst eventId = payload.id;\nif (!eventId) return reject('missing_event_id');\nif (seen[eventId]) return reject('replay');\nseen[eventId] = now;\n// keep the id set from growing without bound\nfor (const [k, v] of Object.entries(seen)) { if (now - v > 86400) delete seen[k]; }\nstore.seenEventIds = seen;\nreturn [{ json: { ok: true, reason: 'accepted', eventId, payload } }];"
+      },
+      "id": "b1a1-2",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1a1-3",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "b1a1-4",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": false, \"reason\": $json.reason } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "b1a1-5",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        680,
+        90
+      ]
+    }
+  ],
+  "connections": {
+    "Signed webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
