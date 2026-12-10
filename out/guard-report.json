@@ -1,0 +1,29 @@
+{
+  "events": 2000,
+  "valid": 1654,
+  "forged": 202,
+  "replays": 102,
+  "stale": 42,
+  "naive": {
+    "accepted": 2000,
+    "rejected": 0,
+    "rows_written": 2000
+  },
+  "guarded": {
+    "accepted": 1668,
+    "rejected": 332,
+    "rows_written": 1668,
+    "reasons": {
+      "accepted": 1668,
+      "stale_timestamp": 42,
+      "bad_signature": 202,
+      "replay": 88
+    }
+  },
+  "note": "A replay is blocked only if the event id it repeats was already written; a replay whose original was itself rejected is accepted, because nothing has been written for that id yet.",
+  "invalid_seeded": 346,
+  "guarded_invalid_accepted": 14,
+  "guarded_valid_rejected": 0,
+  "elapsed_ms": 33.52,
+  "us_per_event": 16.76
+}
